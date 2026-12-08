@@ -25,7 +25,8 @@ class MergedBlock:
         return self.angr_block_addresses[0]
 
 
-def fill_basic_blocks(project: angr.Project, proto: BinExport2) -> None:
+def fill_basic_blocks(project: angr.Project, proto: BinExport2) -> list[MergedBlock]:
+    """Fills proto.basic_block. Returns the merged blocks; merged_blocks[i] is proto.basic_block[i]."""
     vertices = proto.call_graph.vertex
     assert vertices, "fill the call graph first, its functions define which code is exported"
     assert proto.instruction, "fill the instructions first, basic blocks are index ranges of them"
@@ -34,6 +35,7 @@ def fill_basic_blocks(project: angr.Project, proto: BinExport2) -> None:
     angr_blocks = _collect_blocks(project, vertices)
     merged_blocks = _merge_blocks(angr_blocks)
     _write_blocks(proto, merged_blocks)
+    return merged_blocks
 
 
 def _collect_blocks(project: angr.Project, vertices) -> dict[int, AngrBlock]:

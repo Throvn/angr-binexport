@@ -44,7 +44,7 @@ def _is_real_function(project: angr.Project, function: angr.knowledge_plugins.Fu
     return function.is_simprocedure and function.name in main.imports
 
 
-# NOTE: INVALID will never be returned. Functions >10,000 blocks get invalid and will be ignored by Google BinDiff.
+# NOTE: INVALID will never be returned. Functions >10,000 basic blocks get invalid and will be ignored by Google BinDiff.
 # NOTE: LIBRARY will never be returned. Ghidra and Binary Ninja exports don't set LIBRARY either.
 def _type(project: angr.Project, function: angr.knowledge_plugins.Function) -> int:
     obj = project.loader.find_object_containing(function.addr)

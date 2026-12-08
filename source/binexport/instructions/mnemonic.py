@@ -13,12 +13,12 @@ def fill_mnemonics(project: angr.Project, proto: BinExport2) -> None:
     for vertex in proto.call_graph.vertex:
         if vertex.type == Vertex.IMPORTED:  # Imports have no code in the binary.
             continue
-        for block in project.kb.functions[vertex.address].blocks:
-            names.update(instruction.mnemonic for instruction in block.capstone.insns)
+        for angr_block in project.kb.functions[vertex.address].blocks:
+            names.update(instruction.mnemonic for instruction in angr_block.capstone.insns)
     assert names, "exported functions contain no instructions"
 
     # The order does not matter to BinDiff (instructions refer to mnemonics by index, BinDiff only
-    # uses the string). Sorted so that the output is independent of the order angr walks the blocks.
+    # uses the string). Sorted so that the output is independent of the order angr walks its angr blocks.
     for name in sorted(names):
         assert name and not any(c.isspace() for c in name), f"unexpected mnemonic: {name!r}"
         proto.mnemonic.add(name=name)
