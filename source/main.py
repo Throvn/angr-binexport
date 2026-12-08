@@ -21,6 +21,7 @@ def main():
     binexport = BinExport()
     binexport.fill_meta_information(project)
     binexport.fill_call_graph(project)
+    binexport.fill_instructions(project)
 
     # Written next to the input, e.g. examples/libpng.so -> examples/libpng.so.BinExport
     out_path = f"{args.path}.BinExport"

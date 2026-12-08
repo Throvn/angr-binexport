@@ -1,7 +1,7 @@
 import angr
 
 from schema.binexport2_pb2 import BinExport2
-from . import callgraph, metadata
+from . import callgraph, metadata, instructions
 
 
 class BinExport:
@@ -15,6 +15,9 @@ class BinExport:
 
     def fill_call_graph(self, project: angr.Project) -> None:
         callgraph.fill_call_graph(project, self.proto)
+
+    def fill_instructions(self, project: angr.Project) -> None:
+        instructions.fill_instructions(project, self.proto)
 
     def serialize_to_string(self) -> bytes:
         assert self.proto.HasField("meta_information"), "meta_information is not filled"

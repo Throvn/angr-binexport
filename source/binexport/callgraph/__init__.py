@@ -9,3 +9,4 @@ def fill_call_graph(project: angr.Project, proto: BinExport2) -> None:
 
     fill_call_graph_vertices(project, proto)
     fill_call_graph_edges(project, proto)
+
