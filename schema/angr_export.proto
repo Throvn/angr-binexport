@@ -1,0 +1,30 @@
+// How an angr-binexport .BinExport file was produced, stored in BinExport2's
+// extension range. Other readers (BinDiff, BinExport tools) skip it as an
+// unknown field.
+//
+// Conventions of this exporter, for readers of the file:
+// - Addresses are angr's: ARM Thumb code keeps the low address bit set.
+// - Basic blocks are angr blocks merged across calls (like Ghidra/IDA).
+
+syntax = "proto2";
+
+import "schema/binexport2.proto";
+
+message AngrExportInfo {
+  // Package versions, as pinned in requirements.txt.
+  optional string angr_version = 1;
+  // Mnemonics come from capstone, BinDiff matches on them.
+  optional string capstone_version = 2;
+  optional string python_version = 3;
+
+  // `git describe --always --dirty` of this exporter, if run from a git checkout.
+  optional string exporter_commit = 4;
+
+  // Options passed to angr's CFGFast, e.g. "normalize=True". The exported
+  // functions and blocks depend on them.
+  optional string cfg_options = 5;
+}
+
+extend BinExport2 {
+  optional AngrExportInfo angr_export_info = 100000000;
+}

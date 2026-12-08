@@ -1,13 +1,17 @@
 import hashlib
+import importlib.metadata
 import os
+import platform
+import subprocess
 import time
 
 import angr
 
+from schema.angr_export_pb2 import angr_export_info
 from schema.binexport2_pb2 import BinExport2
 
 
-def fill_meta_information(project: angr.Project, proto: BinExport2) -> None:
+def fill_meta_information(project: angr.Project, proto: BinExport2, cfg_options: dict) -> None:
     path = project.filename
     assert path is not None, "project was not loaded from a file"
     assert os.path.isfile(path), f"binary not found: {path}"
@@ -30,3 +34,35 @@ def fill_meta_information(project: angr.Project, proto: BinExport2) -> None:
 
     meta.timestamp = int(time.time())
     assert meta.timestamp > 0
+
+    _fill_angr_export_info(proto, cfg_options)
+
+
+def _fill_angr_export_info(proto: BinExport2, cfg_options: dict) -> None:
+    """Records how this file was produced, in the angr_export_info extension (schema/angr_export.proto)."""
+    assert not proto.HasExtension(angr_export_info), "angr_export_info is already filled"
+    info = proto.Extensions[angr_export_info]
+
+    # Package versions, so they match requirements.txt (capstone.__version__ is the C library's).
+    info.angr_version = importlib.metadata.version("angr")
+    info.capstone_version = importlib.metadata.version("capstone")
+    info.python_version = platform.python_version()
+    assert info.angr_version and info.capstone_version and info.python_version
+
+    commit = _exporter_commit()
+    if commit:  # Not set when the exporter does not run from a git checkout.
+        info.exporter_commit = commit
+
+    info.cfg_options = ", ".join(f"{name}={value!r}" for name, value in sorted(cfg_options.items()))
+
+
+def _exporter_commit() -> str | None:
+    """Returns `git describe --always --dirty` of this exporter, e.g. "bdd7016-dirty", or None."""
+    try:
+        result = subprocess.run(
+            ["git", "describe", "--always", "--dirty"],
+            cwd=os.path.dirname(os.path.abspath(__file__)), capture_output=True, text=True, check=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return result.stdout.strip() or None

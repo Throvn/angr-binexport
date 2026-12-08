@@ -11,8 +11,8 @@ class BinExport:
         self.proto = BinExport2()
         self._merged_blocks: list[basicblock.MergedBlock] = []  # Set by fill_basic_blocks.
 
-    def fill_meta_information(self, project: angr.Project) -> None:
-        metadata.fill_meta_information(project, self.proto)
+    def fill_meta_information(self, project: angr.Project, cfg_options: dict) -> None:
+        metadata.fill_meta_information(project, self.proto, cfg_options)
 
     def fill_call_graph(self, project: angr.Project) -> None:
         callgraph.fill_call_graph(project, self.proto)
