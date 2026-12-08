@@ -1,5 +1,6 @@
 import angr
 
+from angr_binexport.calls import call_targets
 from angr_binexport.schema.binexport2_pb2 import BinExport2
 
 Vertex = BinExport2.CallGraph.Vertex
@@ -23,7 +24,7 @@ def fill_instruction_list(project: angr.Project, proto: BinExport2) -> None:
         if vertex.type == Vertex.IMPORTED:  # Imports have no code in the binary.
             continue
         function = project.kb.functions[vertex.address]
-        call_sites = function.call_sites  # {block address: (callee address, return address)}
+        callees_by_call_site = call_targets(function)  # {block address: callee addresses}
 
         # function.blocks lifts each block with its CFG size (normalize=True makes blocks disjoint).
         for block in function.blocks:
@@ -41,9 +42,9 @@ def fill_instruction_list(project: angr.Project, proto: BinExport2) -> None:
 
             # angr ends a block at every call, so the call is the block's last instruction.
             # Calls to angr pseudo-functions (no vertex) get no target.
-            callee_address, _ = call_sites.get(block.addr, (None, None))
-            if callee_address in vertex_addresses:
-                call_target_by_address[instructions[-1].address] = callee_address
+            callees = [address for address in callees_by_call_site.get(block.addr, []) if address in vertex_addresses]
+            if callees:
+                call_target_by_address[instructions[-1].address] = callees
 
     # Sorted by address so that every basic block is one contiguous range in this list.
     for address in sorted(instruction_by_address):
@@ -54,4 +55,4 @@ def fill_instruction_list(project: angr.Project, proto: BinExport2) -> None:
             raw_bytes=bytes(instruction.bytes),
         )
         if address in call_target_by_address:
-            entry.call_target.append(call_target_by_address[address])
+            entry.call_target.extend(call_target_by_address[address])
