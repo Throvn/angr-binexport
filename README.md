@@ -17,7 +17,7 @@ The last command generates the Python bindings in `source/angr_binexport/schema/
 
 ## Example
 
-`python3 source/write_example.py` writes a minimal one-function `test.BinExport` to the project root.
+`python3 source/write_example.py` exports `examples/libpng16.so.16.38.0` through the library API to `examples/libpng16.so.16.38.0.BinExport` and prints a summary of it.
 
 ## Usage
 
