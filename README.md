@@ -19,4 +19,4 @@ The last command generates the Python bindings in `schema/`. Rerun it after chan
 
 ## Usage
 
-`python -m source.main <binary>` writes `<binary>.BinExport` next to the binary.
+`python3 source/main.py <binary>` writes `<binary>.BinExport` next to the binary.

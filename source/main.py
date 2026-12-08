@@ -1,7 +1,12 @@
 import argparse
+import sys
+from pathlib import Path
+
+# Make the project root importable (for `schema`) when run as `python3 source/main.py`.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import angr
-from source.binexport import BinExport
+from binexport import BinExport
 
 
 def main():
