@@ -15,9 +15,12 @@ def main():
     args = parser.parse_args()
 
     project = angr.Project(args.path, auto_load_libs=False)
+    # Recovers functions into project.kb.functions. normalize=True splits overlapping blocks.
+    project.analyses.CFGFast(normalize=True)
 
     binexport = BinExport()
     binexport.fill_meta_information(project)
+    binexport.fill_call_graph(project)
 
     # Written next to the input, e.g. examples/libpng.so -> examples/libpng.so.BinExport
     out_path = f"{args.path}.BinExport"
