@@ -1,15 +1,24 @@
 import argparse
 
 import angr
+from source.binexport import BinExport
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Load a binary as an angr project.")
+    parser = argparse.ArgumentParser(description="Export a binary to BinExport using angr.")
     parser.add_argument("path", help="path to the binary")
     args = parser.parse_args()
 
     project = angr.Project(args.path, auto_load_libs=False)
-    print(project)
+
+    binexport = BinExport()
+    binexport.fill_meta_information(project)
+
+    # Written next to the input, e.g. examples/libpng.so -> examples/libpng.so.BinExport
+    out_path = f"{args.path}.BinExport"
+    with open(out_path, "wb") as f:
+        f.write(binexport.serialize_to_string())
+    print(f"wrote {out_path}")
 
 
 if __name__ == "__main__":

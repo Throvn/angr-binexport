@@ -19,4 +19,4 @@ The last command generates the Python bindings in `schema/`. Rerun it after chan
 
 ## Usage
 
-`python -m source.main <binary>` loads the binary as an angr project.
+`python -m source.main <binary>` writes `<binary>.BinExport` next to the binary.
