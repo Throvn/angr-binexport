@@ -1,6 +1,6 @@
 import angr
 
-from schema.binexport2_pb2 import BinExport2
+from angr_binexport.schema.binexport2_pb2 import BinExport2
 
 
 def fill_call_graph_edges(project: angr.Project, proto: BinExport2) -> None:

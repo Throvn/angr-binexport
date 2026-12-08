@@ -7,8 +7,8 @@ import time
 
 import angr
 
-from schema.angr_export_pb2 import angr_export_info
-from schema.binexport2_pb2 import BinExport2
+from angr_binexport.schema.angr_export_pb2 import angr_export_info
+from angr_binexport.schema.binexport2_pb2 import BinExport2
 
 
 def fill_meta_information(project: angr.Project, proto: BinExport2, cfg_options: dict) -> None:
@@ -39,7 +39,7 @@ def fill_meta_information(project: angr.Project, proto: BinExport2, cfg_options:
 
 
 def _fill_angr_export_info(proto: BinExport2, cfg_options: dict) -> None:
-    """Records how this file was produced, in the angr_export_info extension (schema/angr_export.proto)."""
+    """Records how this file was produced, in the angr_export_info extension (angr_binexport/schema/angr_export.proto)."""
     assert not proto.HasExtension(angr_export_info), "angr_export_info is already filled"
     info = proto.Extensions[angr_export_info]
 
@@ -58,10 +58,17 @@ def _fill_angr_export_info(proto: BinExport2, cfg_options: dict) -> None:
 
 def _exporter_commit() -> str | None:
     """Returns `git describe --always --dirty` of this exporter, e.g. "bdd7016-dirty", or None."""
+    package_dir = os.path.dirname(os.path.abspath(__file__))
     try:
+        # Installed copies can sit inside another repository (e.g. a .venv in its checkout), whose
+        # commit is not ours. Only trust git if it tracks this file.
+        subprocess.run(
+            ["git", "ls-files", "--error-unmatch", os.path.basename(__file__)],
+            cwd=package_dir, capture_output=True, check=True,
+        )
         result = subprocess.run(
             ["git", "describe", "--always", "--dirty"],
-            cwd=os.path.dirname(os.path.abspath(__file__)), capture_output=True, text=True, check=True,
+            cwd=package_dir, capture_output=True, text=True, check=True,
         )
     except (OSError, subprocess.CalledProcessError):
         return None

@@ -1,6 +1,6 @@
 import angr
 
-from schema.binexport2_pb2 import BinExport2
+from angr_binexport.schema.binexport2_pb2 import BinExport2
 from .edge import fill_call_graph_edges
 from .vertex import fill_call_graph_vertices
 

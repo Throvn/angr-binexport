@@ -1,5 +1,5 @@
 import angr
-from schema.binexport2_pb2 import BinExport2
+from angr_binexport.schema.binexport2_pb2 import BinExport2
 from .instruction import fill_instruction_list
 from .mnemonic import fill_mnemonics
 
