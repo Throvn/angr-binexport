@@ -2,6 +2,8 @@
 
 ## Setup
 
+Tested with Python 3.15 on macOS. All dependencies are pinned in `requirements.txt`.
+
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
@@ -13,8 +15,8 @@ The last command generates the Python bindings in `schema/`. Rerun it after chan
 
 ## Example
 
-`python write_example.py` writes a minimal one-function `test.BinExport` to the project root.
+`python -m source.write_example` writes a minimal one-function `test.BinExport` to the project root.
 
 ## Usage
 
-`python source/main.py <binary>` loads the binary as an angr project.
+`python -m source.main <binary>` loads the binary as an angr project.
