@@ -1,0 +1,4 @@
+protobuf
+grpcio-tools
+angr==10.0.2
+pycparser==3.11  # 3.12 breaks angr 10.0.2
