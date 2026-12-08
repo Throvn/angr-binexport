@@ -1,0 +1,32 @@
+import angr
+
+from schema.binexport2_pb2 import BinExport2
+
+
+def fill_call_graph_edges(project: angr.Project, proto: BinExport2) -> None:
+    vertices = proto.call_graph.vertex
+    edges = proto.call_graph.edge
+    assert vertices, "fill the call graph vertices first"
+    assert not edges, "call graph edges are already filled"
+
+    index = {v.address: i for i, v in enumerate(vertices)}
+
+    # One edge per call site, like the IDA and Binary Ninja exporters: BinDiff keeps repeated
+    # edges and counts them in its call graph MD index. Tail calls are jumps, not calls, so they
+    # get no edge (as in IDA). Recursive calls give a self-edge (as in IDA).
+    for source, vertex in enumerate(vertices):
+        function = project.kb.functions[vertex.address]
+        for call_site in sorted(function.get_call_sites()):
+            target = function.get_call_target(call_site)
+            # Calls to angr pseudo-functions (e.g. unresolved indirect calls) have no vertex.
+            if target in index:
+                edges.add(source_vertex_index=source, target_vertex_index=index[target])
+
+    # Cross-check against angr's call graph, which has one edge per (caller, callee) pair.
+    pairs = {(vertices[e.source_vertex_index].address, vertices[e.target_vertex_index].address) for e in edges}
+    expected = {
+        (s, t)
+        for s, t, data in project.kb.functions.callgraph.edges(data=True)
+        if data["type"] == "call" and s in index and t in index
+    }
+    assert pairs == expected, f"call edges differ from angr's call graph: {pairs ^ expected}"
