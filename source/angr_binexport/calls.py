@@ -20,15 +20,16 @@ def call_targets(function: angr.knowledge_plugins.Function) -> dict[int, list[in
     return {call_site: sorted(callees) for call_site, callees in targets.items()}
 
 
-def thunk_targets(function: angr.knowledge_plugins.Function) -> list[int]:
-    """Returns the addresses a PLT stub jumps to, sorted, e.g. [0x500010] (an import) or [0x406791]
-    (a function of the binary itself, which the binary exports and calls through its own PLT).
+def jump_targets(function: angr.knowledge_plugins.Function) -> dict[int, list[int]]:
+    """Returns {jump site block address: addresses it jumps to outside of the function, sorted}: the target of a
+    PLT stub, e.g. {0x4034fc: [0x500010]} (an import) or {0x4034fc: [0x406791]} (a function of the binary itself,
+    which the binary exports and calls through its own PLT), or the functions a function tail calls
+    (pop {..., lr}; b target).
 
-    Read from the function's transition graph: the stub's jump out of the function.
+    Read from the function's transition graph: its jumps out of the function.
     """
-    assert function.is_plt, f"{function.name} is not a PLT stub"
-    return sorted({
-        target.addr
-        for _, target, data in function.transition_graph.edges(data=True)
-        if data.get("type") == "transition" and data.get("outside")
-    })
+    targets = defaultdict(set)
+    for source, target, data in function.transition_graph.edges(data=True):
+        if data.get("type") == "transition" and data.get("outside"):
+            targets[source.addr].add(target.addr)
+    return {jump_site: sorted(jumped_to) for jump_site, jumped_to in targets.items()}

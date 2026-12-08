@@ -1,6 +1,7 @@
 import angr
+import capstone
 
-from angr_binexport.calls import call_targets
+from angr_binexport.calls import call_targets, jump_targets
 from angr_binexport.schema.binexport2_pb2 import BinExport2
 
 Vertex = BinExport2.CallGraph.Vertex
@@ -25,6 +26,7 @@ def fill_instruction_list(project: angr.Project, proto: BinExport2) -> None:
             continue
         function = project.kb.functions[vertex.address]
         callees_by_call_site = call_targets(function)  # {block address: callee addresses}
+        targets_by_jump_site = jump_targets(function)  # {block address: addresses jumped to outside the function}
 
         # function.blocks lifts each block with its CFG size (normalize=True makes blocks disjoint).
         for block in function.blocks:
@@ -45,6 +47,11 @@ def fill_instruction_list(project: angr.Project, proto: BinExport2) -> None:
             callees = [address for address in callees_by_call_site.get(block.addr, []) if address in vertex_addresses]
             if callees:
                 call_target_by_address[instructions[-1].address] = callees
+            # A jump to another function (tail call, PLT stub) is the block's last instruction too. Like Ghidra's
+            # exporter, it gets the function as call target; a block that falls through into the next function does not.
+            jumped_to = [address for address in targets_by_jump_site.get(block.addr, []) if address in vertex_addresses]
+            if jumped_to and instructions[-1].group(capstone.CS_GRP_JUMP):
+                call_target_by_address.setdefault(instructions[-1].address, []).extend(jumped_to)
 
     # Sorted by address so that every basic block is one contiguous range in this list.
     for address in sorted(instruction_by_address):
