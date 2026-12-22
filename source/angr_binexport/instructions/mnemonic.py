@@ -1,6 +1,7 @@
 import angr
 
 from angr_binexport.schema.binexport2_pb2 import BinExport2
+from .decode import decode
 
 Vertex = BinExport2.CallGraph.Vertex
 
@@ -14,7 +15,7 @@ def fill_mnemonics(project: angr.Project, proto: BinExport2) -> None:
         if vertex.type == Vertex.IMPORTED:  # Imports have no code in the binary.
             continue
         for angr_block in project.kb.functions[vertex.address].blocks:
-            names.update(instruction.mnemonic for instruction in angr_block.capstone.insns)
+            names.update(instruction.mnemonic for instruction in decode(angr_block))
     assert names, "exported functions contain no instructions"
 
     # The order does not matter to BinDiff (instructions refer to mnemonics by index, BinDiff only

@@ -3,6 +3,7 @@ import capstone
 
 from angr_binexport.calls import call_targets, jump_targets
 from angr_binexport.schema.binexport2_pb2 import BinExport2
+from .decode import decode
 
 Vertex = BinExport2.CallGraph.Vertex
 
@@ -36,7 +37,7 @@ def fill_instruction_list(project: angr.Project, proto: BinExport2) -> None:
                 continue
             block_size_by_address[block.addr] = block.size
 
-            instructions = block.capstone.insns
+            instructions = decode(block)  # angr's instructions, named by Capstone.
             assert sum(instruction.size for instruction in instructions) == block.size, f"block {block.addr:#x} is not fully decoded"
             for instruction in instructions:
                 assert instruction.address not in instruction_by_address, f"instruction {instruction.address:#x} is in two blocks"
@@ -52,6 +53,8 @@ def fill_instruction_list(project: angr.Project, proto: BinExport2) -> None:
             jumped_to = [address for address in targets_by_jump_site.get(block.addr, []) if address in vertex_addresses]
             if jumped_to and instructions[-1].group(capstone.CS_GRP_JUMP):
                 call_target_by_address.setdefault(instructions[-1].address, []).extend(jumped_to)
+            else:
+                assert not jumped_to or instructions[-1].mnemonic != ".byte", f"block {block.addr:#x} jumps to another function but its last instruction is not decoded"
 
     # Sorted by address so that every basic block is one contiguous range in this list.
     for address in sorted(instruction_by_address):
