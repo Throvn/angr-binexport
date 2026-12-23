@@ -15,25 +15,28 @@ def decode(block: angr.Block) -> list:
     or ended the block inside an instruction). So the entries always tile the block.
     """
     end = block.addr + block.size
-    assert len(block.bytes) == block.size, f"block {block.addr:#x}: {len(block.bytes)} bytes for size {block.size}"
+    # Read before block.vex: it trims block.size and block.bytes to what VEX lifted, which is less when angr
+    # ended the block inside an instruction (or VEX decoded nothing). The block is as long as angr's CFG says
+    # (basicblock.py uses that size); the bytes VEX left are ".byte".
+    data = block.bytes
+    assert len(data) == block.size, f"block {block.addr:#x}: {len(data)} bytes for size {block.size}"
+    capstone_by_address = {instruction.address: instruction for instruction in block.capstone.insns}
     # From the IMark statements rather than block.instruction_addrs, which drops the instructions after an empty
     # IMark (VEX emits those on nonsense bytes). angr has a few empty blocks (size 0); lifting one raises.
     imarks = {s.addr + s.delta for s in block.vex.statements if isinstance(s, pyvex.stmt.IMark) and s.len} if block.size else set()
-    # block.vex sets block.size to what VEX lifted, which is less when angr ended the block inside an instruction.
-    # The block is as long as angr's CFG says (basicblock.py uses that size); the bytes VEX left are ".byte".
     block.size = end - block.addr
     assert all(block.addr <= address < end for address in imarks), f"block {block.addr:#x}: angr instruction outside the block"
     # Bytes before angr's first instruction (VEX decoded nothing at all: Ijk_NoDecode) are ".byte" like those after
     # its last one.
     boundaries = sorted({block.addr, *imarks}) + [end] if block.size else []
-    capstone_by_address = {instruction.address: instruction for instruction in block.capstone.insns}
     instructions = []
     for address, next_address in zip(boundaries, boundaries[1:]):
         size = next_address - address
         instruction = capstone_by_address.get(address)
         if instruction is None or instruction.size != size:
             log.warning("block %#x: %d bytes at %#x lifted by angr, not decoded by Capstone", block.addr, size, address)
-            raw = block.bytes[address - block.addr : next_address - block.addr]
+            raw = data[address - block.addr : next_address - block.addr]
             instruction = SimpleNamespace(address=address, size=size, bytes=raw, mnemonic=".byte", group=lambda _: False)
+        assert len(instruction.bytes) == instruction.size, f"block {block.addr:#x}: instruction {address:#x} has {len(instruction.bytes)} bytes for size {instruction.size}"
         instructions.append(instruction)
     return instructions
