@@ -37,7 +37,7 @@ def fill_instruction_list(project: angr.Project, proto: BinExport2) -> None:
                 continue
             block_size_by_address[block.addr] = block.size
 
-            instructions = decode(block)  # angr's instructions, named by Capstone.
+            instructions = decode(project, block)  # angr's instructions, named by Capstone.
             assert sum(instruction.size for instruction in instructions) == block.size, f"block {block.addr:#x} is not fully decoded"
             for instruction in instructions:
                 assert instruction.address not in instruction_by_address, f"instruction {instruction.address:#x} is in two blocks"
