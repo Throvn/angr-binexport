@@ -4,3 +4,5 @@ __pycache__
 *.BinDiff
 build
 *.egg-info
+*.mdb
+*.pin

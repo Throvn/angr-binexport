@@ -22,6 +22,12 @@ def decode(project: angr.Project, block: angr.Block) -> list:
     # The block starts the first span (a block VEX decoded nothing of, Ijk_NoDecode, has no instruction addresses);
     # the bytes after the last address, up to the CFG's block end, are the last span.
     boundaries = sorted({block.addr, *(a for a in node.instruction_addrs if a < end)}) + [end] if block.size else []
+    # Capstone stops at the first bytes it cannot decode: resume at every instruction it did not get to.
+    # Decode in bulk, not one instruction at a time: this keeps Thumb IT conditions (addeq instead of add).
+    capstone = block.arch.capstone_thumb if block.thumb else block.arch.capstone
+    for address in boundaries[:-1]:
+        if address not in capstone_by_address:
+            capstone_by_address.update((i.address, i) for i in capstone.disasm(data[address - block.addr :], address))
     instructions = []
     for address, next_address in zip(boundaries, boundaries[1:]):
         size = next_address - address
