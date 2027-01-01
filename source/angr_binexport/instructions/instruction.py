@@ -29,7 +29,7 @@ def fill_instruction_list(project: angr.Project, proto: BinExport2) -> None:
         callees_by_call_site = call_targets(function)  # {block address: callee addresses}
         targets_by_jump_site = jump_targets(function)  # {block address: addresses jumped to outside the function}
 
-        # function.blocks lifts each block with its CFG size (normalize=True makes blocks disjoint).
+        # function.blocks lifts each block with its CFG size. Blocks can overlap, normalize=True does not split all of them.
         for block in function.blocks:
             # A block shared by several functions is written once.
             if block.addr in block_size_by_address:
@@ -40,7 +40,8 @@ def fill_instruction_list(project: angr.Project, proto: BinExport2) -> None:
             instructions = decode(project, block)  # angr's instructions, named by Capstone.
             assert sum(instruction.size for instruction in instructions) == block.size, f"block {block.addr:#x} is not fully decoded"
             for instruction in instructions:
-                instruction_by_address[instruction.address] = instruction
+                known = instruction_by_address.setdefault(instruction.address, instruction)
+                assert (known.bytes, known.mnemonic) == (instruction.bytes, instruction.mnemonic), f"instruction {instruction.address:#x} is decoded differently in two blocks"
 
             # angr ends a block at every call, so the call is the block's last instruction.
             # Calls to angr pseudo-functions (no vertex) get no target.
@@ -55,7 +56,7 @@ def fill_instruction_list(project: angr.Project, proto: BinExport2) -> None:
             else:
                 assert not jumped_to or instructions[-1].mnemonic != ".byte", f"block {block.addr:#x} jumps to another function but its last instruction is not decoded"
 
-    # Sorted by address so that every basic block is one contiguous range in this list.
+    # Sorted by address, so a basic block is one range in this list unless blocks overlap within an instruction.
     for address in sorted(instruction_by_address):
         instruction = instruction_by_address[address]
         entry = proto.instruction.add(
@@ -64,4 +65,6 @@ def fill_instruction_list(project: angr.Project, proto: BinExport2) -> None:
             raw_bytes=bytes(instruction.bytes),
         )
         if address in call_target_by_address:
-            entry.call_target.extend(call_target_by_address[address])
+            targets = call_target_by_address[address]
+            assert len(targets) == len(set(targets)), f"instruction {address:#x} has a call target twice"
+            entry.call_target.extend(targets)
