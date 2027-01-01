@@ -1,35 +1,38 @@
-from collections import defaultdict
+from typing import NamedTuple
 
 import angr
 
-# NOTE: THIS IS A BUGFIX FOR ANGR
 
-def call_targets(function: angr.knowledge_plugins.Function) -> dict[int, list[int]]:
-    """Returns {call site block address: addresses of its callees, sorted}, e.g. {0x1000: [0x2000]}.
+class Call(NamedTuple):
+    """A call, or a jump to another function (tail call, PLT stub)."""
 
-    Read from the function's transition graph, which has one call edge per (call site, callee).
+    caller: int  # Function address.
+    block: int  # Address of the block that ends in the call.
+    callee: int  # Function address.
+    instruction: int | None  # Address of the call instruction, None if the block just falls through into the callee.
+    is_jump: bool
+
+
+def calls_between(project: angr.Project, function_addresses: set[int]) -> list[Call]:
+    """Returns the calls between the given functions, sorted. One per call site and callee.
+
+    Read from angr's CFG, its edges are block -> block with the jumpkind and the instruction they come from.
     """
-    # NOTE: Not from function.call_sites / get_call_target(): they keep one callee per call site,
-    # the last one angr added. angr adds an indirect call as a call to UnresolvableCallTarget first
-    # and its resolved callee later (e.g. libxml2's xmlFree(p) -> free), so call_sites can keep the
-    # placeholder and lose the real callee.
-    targets = defaultdict(set)
-    for source, target, data in function.transition_graph.edges(data=True):
-        if data.get("type") == "call":
-            targets[source.addr].add(target.addr)
-    return {call_site: sorted(callees) for call_site, callees in targets.items()}
+    # NOTE: Not from kb.functions.callgraph: it has no call sites and keeps edges that no longer exist.
+    cfg = project.kb.cfgs.get_most_accurate()
+    assert cfg is not None, "no CFG found, run CFGFast first"
 
-
-def jump_targets(function: angr.knowledge_plugins.Function) -> dict[int, list[int]]:
-    """Returns {jump site block address: addresses it jumps to outside of the function, sorted}: the target of a
-    PLT stub, e.g. {0x4034fc: [0x500010]} (an import) or {0x4034fc: [0x406791]} (a function of the binary itself,
-    which the binary exports and calls through its own PLT), or the functions a function tail calls
-    (pop {..., lr}; b target).
-
-    Read from the function's transition graph: its jumps out of the function.
-    """
-    targets = defaultdict(set)
-    for source, target, data in function.transition_graph.edges(data=True):
-        if data.get("type") == "transition" and data.get("outside"):
-            targets[source.addr].add(target.addr)
-    return {jump_site: sorted(jumped_to) for jump_site, jumped_to in targets.items()}
+    calls = []
+    for source, target, data in cfg.graph.edges(data=True):
+        if source.function_address not in function_addresses or target.addr not in function_addresses:
+            continue
+        is_jump = data["jumpkind"] == "Ijk_Boring"
+        if is_jump and target.addr == source.function_address:  # A loop to the function's own entry.
+            continue
+        if not is_jump and data["jumpkind"] != "Ijk_Call":  # E.g. Ijk_FakeRet, the return site of a call.
+            continue
+        falls_through = is_jump and target.addr == source.addr + source.size
+        instruction = None if falls_through else data["ins_addr"]
+        assert falls_through or instruction is not None, f"block {source.addr:#x} calls {target.addr:#x} without an instruction"
+        calls.append(Call(source.function_address, source.addr, target.addr, instruction, is_jump))
+    return sorted(calls, key=lambda call: (call.caller, call.block, call.callee))

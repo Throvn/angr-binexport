@@ -1,7 +1,6 @@
 import angr
-import capstone
 
-from angr_binexport.calls import call_targets, jump_targets
+from angr_binexport.calls import calls_between
 from angr_binexport.schema.binexport2_pb2 import BinExport2
 from .decode import decode
 
@@ -26,8 +25,6 @@ def fill_instruction_list(project: angr.Project, proto: BinExport2) -> None:
         if vertex.type == Vertex.IMPORTED:  # Imports have no code in the binary.
             continue
         function = project.kb.functions[vertex.address]
-        callees_by_call_site = call_targets(function)  # {block address: callee addresses}
-        targets_by_jump_site = jump_targets(function)  # {block address: addresses jumped to outside the function}
 
         # function.blocks lifts each block with its CFG size. Blocks can overlap, normalize=True does not split all of them.
         for block in function.blocks:
@@ -43,18 +40,12 @@ def fill_instruction_list(project: angr.Project, proto: BinExport2) -> None:
                 known = instruction_by_address.setdefault(instruction.address, instruction)
                 assert (known.bytes, known.mnemonic) == (instruction.bytes, instruction.mnemonic), f"instruction {instruction.address:#x} is decoded differently in two blocks"
 
-            # angr ends a block at every call, so the call is the block's last instruction.
-            # Calls to angr pseudo-functions (no vertex) get no target.
-            callees = [address for address in callees_by_call_site.get(block.addr, []) if address in vertex_addresses]
-            if callees:
-                call_target_by_address[instructions[-1].address] = callees
-            # A jump to another function (tail call, PLT stub) is the block's last instruction too. Like Ghidra's
-            # exporter, it gets the function as call target; a block that falls through into the next function does not.
-            jumped_to = [address for address in targets_by_jump_site.get(block.addr, []) if address in vertex_addresses]
-            if jumped_to and instructions[-1].group(capstone.CS_GRP_JUMP):
-                call_target_by_address.setdefault(instructions[-1].address, []).extend(jumped_to)
-            else:
-                assert not jumped_to or instructions[-1].mnemonic != ".byte", f"block {block.addr:#x} jumps to another function but its last instruction is not decoded"
+    # Like Ghidra's exporter, a jump to another function (tail call, PLT stub) gets it as call target too; a block
+    # that falls through into the next function does not. Calls to angr pseudo-functions (no vertex) get no target.
+    for call in calls_between(project, vertex_addresses):
+        if call.instruction is not None:
+            assert call.instruction in instruction_by_address, f"call {call.instruction:#x} is not an exported instruction"
+            call_target_by_address.setdefault(call.instruction, []).append(call.callee)
 
     # Sorted by address, so a basic block is one range in this list unless blocks overlap within an instruction.
     for address in sorted(instruction_by_address):
