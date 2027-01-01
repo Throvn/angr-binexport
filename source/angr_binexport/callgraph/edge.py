@@ -1,6 +1,6 @@
 import angr
 
-from angr_binexport.calls import call_targets, jump_targets
+from angr_binexport.calls import calls_between
 from angr_binexport.schema.binexport2_pb2 import BinExport2
 
 
@@ -21,22 +21,10 @@ def fill_call_graph_edges(project: angr.Project, proto: BinExport2) -> None:
     # Without it, a function the binary exports and calls through its own PLT has no callers, and BinDiff
     # can neither use the call graph for it nor tell it apart from its stub, which has the same name.
     jumps = set()  # (caller, callee) of the jump edges
-    for source, vertex in enumerate(vertices):
-        function = project.kb.functions[vertex.address]
-        targets_by_call_site = call_targets(function)
-        # Overlapping blocks can end in the same call, which would give it two edges.
-        ends = [site + function.get_node(site).size for site in targets_by_call_site]
-        assert len(ends) == len(set(ends)), f"{function.name}: two blocks end in the same call"
-        for call_site, targets in sorted(targets_by_call_site.items()):
-            for target in targets:
-                # Calls to angr pseudo-functions (e.g. unresolved indirect calls) have no vertex.
-                # Only allow edges to existing vertices
-                if target in index:
-                    edges.add(source_vertex_index=source, target_vertex_index=index[target])
-        for target in sorted(set().union(*jump_targets(function).values())):
-            if target in index:
-                edges.add(source_vertex_index=source, target_vertex_index=index[target])
-                jumps.add((vertex.address, target))
+    for call in calls_between(project, set(index)):
+        edges.add(source_vertex_index=index[call.caller], target_vertex_index=index[call.callee])
+        if call.is_jump:
+            jumps.add((call.caller, call.callee))
 
     # Cross-check against angr's call graph, which has one edge per (caller, callee) pair.
     # TODO: include the number of same edges (e.g. if a function calls another function twice).
