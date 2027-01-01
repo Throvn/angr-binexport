@@ -31,7 +31,8 @@ def fill_call_graph_edges(project: angr.Project, proto: BinExport2) -> None:
     pairs = {(vertices[e.source_vertex_index].address, vertices[e.target_vertex_index].address) for e in edges}
     expected = {
         (s, t): data["type"]
-        for s, t, data in project.kb.functions.callgraph.edges(data=True)
+        # A pair can have both a call and a transition edge: calls come last, so they win.
+        for s, t, data in sorted(project.kb.functions.callgraph.edges(data=True), key=lambda edge: edge[2]["type"] == "call")
         if s in index and t in index and data["type"] in ("call", "transition")
     }
     calls = {pair for pair, kind in expected.items() if kind == "call"}
