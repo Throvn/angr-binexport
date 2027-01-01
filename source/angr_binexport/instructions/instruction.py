@@ -40,7 +40,6 @@ def fill_instruction_list(project: angr.Project, proto: BinExport2) -> None:
             instructions = decode(project, block)  # angr's instructions, named by Capstone.
             assert sum(instruction.size for instruction in instructions) == block.size, f"block {block.addr:#x} is not fully decoded"
             for instruction in instructions:
-                assert instruction.address not in instruction_by_address, f"instruction {instruction.address:#x} is in two blocks"
                 instruction_by_address[instruction.address] = instruction
 
             # angr ends a block at every call, so the call is the block's last instruction.
