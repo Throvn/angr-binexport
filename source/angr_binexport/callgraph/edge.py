@@ -23,7 +23,11 @@ def fill_call_graph_edges(project: angr.Project, proto: BinExport2) -> None:
     jumps = set()  # (caller, callee) of the jump edges
     for source, vertex in enumerate(vertices):
         function = project.kb.functions[vertex.address]
-        for call_site, targets in sorted(call_targets(function).items()):
+        targets_by_call_site = call_targets(function)
+        # Overlapping blocks can end in the same call, which would give it two edges.
+        ends = [site + function.get_node(site).size for site in targets_by_call_site]
+        assert len(ends) == len(set(ends)), f"{function.name}: two blocks end in the same call"
+        for call_site, targets in sorted(targets_by_call_site.items()):
             for target in targets:
                 # Calls to angr pseudo-functions (e.g. unresolved indirect calls) have no vertex.
                 # Only allow edges to existing vertices

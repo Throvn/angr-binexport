@@ -108,19 +108,21 @@ def _merge_blocks(angr_blocks: dict[int, AngrBlock]) -> list[MergedBlock]:
 
 def _write_blocks(proto: BinExport2, merged_blocks: list[MergedBlock]) -> None:
     instructions = proto.instruction  # Sorted by address.
+    index_by_address = {instruction.address: index for index, instruction in enumerate(instructions)}
 
-    # Blocks are disjoint and every instruction comes from one of them, so in address order the
-    # blocks tile the instruction list: each block takes the instructions that fill its size.
-    # Counting bytes instead of comparing addresses works for ARM and Thumb alike.
-    index = 0
+    # Blocks can overlap, so each block follows its own instructions from its start.
+    written = set()
     for block in merged_blocks:
-        assert index < len(instructions) and instructions[index].address == block.address, f"block {block.address:#x} does not start where the previous block ended"
-        begin_index = index
-        size = 0
-        while size < block.size:
-            size += len(instructions[index].raw_bytes)
-            index += 1
-        assert size == block.size, f"block {block.address:#x} ends inside an instruction"
-        proto.basic_block.add().instruction_index.add(begin_index=begin_index, end_index=index)
+        ranges = proto.basic_block.add().instruction_index
+        address = block.address
+        while address < block.address + block.size:
+            index = index_by_address[address]
+            written.add(index)
+            if ranges and ranges[-1].end_index == index:
+                ranges[-1].end_index = index + 1
+            else:  # Another block's instruction lies in between (overlap within an instruction).
+                ranges.add(begin_index=index, end_index=index + 1)
+            address += len(instructions[index].raw_bytes)
+        assert address == block.address + block.size, f"block {block.address:#x} ends inside an instruction"
 
-    assert index == len(instructions), "basic blocks do not cover all instructions"
+    assert len(written) == len(instructions), "basic blocks do not cover all instructions"
