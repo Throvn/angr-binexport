@@ -1,6 +1,5 @@
 import angr
 
-from angr_binexport.calls import calls_between
 from angr_binexport.schema.binexport2_pb2 import BinExport2
 
 
@@ -20,9 +19,11 @@ def fill_call_graph_edges(project: angr.Project, proto: BinExport2) -> None:
     # NOTE: A PLT stub (THUNK) gets one edge to the function or import it jumps to, as in Ghidra's exporter.
     # Without it, a function the binary exports and calls through its own PLT has no callers, and BinDiff
     # can neither use the call graph for it nor tell it apart from its stub, which has the same name.
-    calls = calls_between(project, set(index))
-    pairs = {(call.caller, call.callee) for call in calls}
-    jumps = {(call.caller, call.callee) for call in calls if call.is_jump}
+    # NOTE: Not from outgoing_function_targets(): it can return targets that no block of the function jumps to.
+    functions = [project.kb.functions[vertex.address] for vertex in vertices]
+    calls = {(f.addr, callee) for f in functions for _, callee in f.call_edge_addrs() if callee in index}
+    jumps = {(f.addr, callee) for f in functions for _, callee, _ in f.jumpout_targets() if callee in index}
+    pairs = calls | jumps
     for caller, callee in sorted(pairs):
         edges.add(source_vertex_index=index[caller], target_vertex_index=index[callee])
 
