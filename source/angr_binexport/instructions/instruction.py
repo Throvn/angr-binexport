@@ -1,6 +1,7 @@
+from collections import defaultdict
+
 import angr
 
-from angr_binexport.calls import calls_between
 from angr_binexport.schema.binexport2_pb2 import BinExport2
 from .decode import decode
 
@@ -19,8 +20,9 @@ def fill_instruction_list(project: angr.Project, proto: BinExport2) -> None:
     # Addresses are angr's as-is (ARM Thumb keeps the low bit), the same as the call graph vertices:
     # BinDiff links call targets, vertices and flow graphs by exact address.
     instruction_by_address = {}
-    call_target_by_address = {}
+    call_targets_by_address = defaultdict(set)
     block_size_by_address = {}
+    cfg = project.kb.cfgs.get_most_accurate()
     for vertex in vertices:
         if vertex.type == Vertex.IMPORTED:  # Imports have no code in the binary.
             continue
@@ -40,12 +42,16 @@ def fill_instruction_list(project: angr.Project, proto: BinExport2) -> None:
                 known = instruction_by_address.setdefault(instruction.address, instruction)
                 assert (known.bytes, known.mnemonic) == (instruction.bytes, instruction.mnemonic), f"instruction {instruction.address:#x} is decoded differently in two blocks"
 
-    # Like Ghidra's exporter, a jump to another function (tail call, PLT stub) gets it as call target too; a block
-    # that falls through into the next function does not. Calls to angr pseudo-functions (no vertex) get no target.
-    for call in calls_between(project, vertex_addresses):
-        if call.instruction is not None:
-            assert call.instruction in instruction_by_address, f"call {call.instruction:#x} is not an exported instruction"
-            call_target_by_address.setdefault(call.instruction, []).append(call.callee)
+        # Like Ghidra's exporter, a jump to another function (tail call, PLT stub) gets it as call target too; a block
+        # that falls through into the next function does not. Calls to angr pseudo-functions (no vertex) get no target.
+        for block_address, callee in function.call_edge_addrs():
+            if callee in vertex_addresses:
+                call_instruction = cfg.get_any_node(block_address).instruction_addrs[-1]
+                call_targets_by_address[call_instruction].add(callee)
+        for block_address, callee, jump_address in function.jumpout_targets():
+            if callee in vertex_addresses and callee != block_address + block_size_by_address[block_address]:
+                assert jump_address in instruction_by_address, f"jump from block {block_address:#x} to {callee:#x} is not an exported instruction"
+                call_targets_by_address[jump_address].add(callee)
 
     # Sorted by address, so a basic block is one range in this list unless blocks overlap within an instruction.
     for address in sorted(instruction_by_address):
@@ -55,7 +61,5 @@ def fill_instruction_list(project: angr.Project, proto: BinExport2) -> None:
             mnemonic_index=mnemonic_index_by_name[instruction.mnemonic],
             raw_bytes=bytes(instruction.bytes),
         )
-        if address in call_target_by_address:
-            targets = call_target_by_address[address]
-            assert len(targets) == len(set(targets)), f"instruction {address:#x} has a call target twice"
-            entry.call_target.extend(targets)
+        if address in call_targets_by_address:
+            entry.call_target.extend(sorted(call_targets_by_address[address]))
