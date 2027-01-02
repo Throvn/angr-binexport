@@ -21,7 +21,8 @@ def fill_call_graph_vertices(project: angr.Project, proto: BinExport2) -> None:
         # Auto-generated names (sub_1234) are not real names, see BinExport2.CallGraph.Vertex.
         if not function.is_default_name:
             assert function.name
-            vertex.mangled_name = function.name
+            # A PLT stub has the same name as its target. BinDiff only matches unique names, so use objdump's notation.
+            vertex.mangled_name = f"{function.name}@plt" if vertex.type == Vertex.THUNK else function.name
         if function.demangled_name != function.name:
             # NOTE: This is likely only relevant for Karonte (C++)
             assert function.demangled_name
